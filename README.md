@@ -2,7 +2,7 @@
 
 **Zero-Dependency, Zero-Heap C++17 & CUDA 3D Safety World Kernel** for real-time spatial object tracking, SE(3) ego-motion compensation, and ISO 21448 (SOTIF) deterministic collision risk evaluation.
 
-![AetherSafe-3D nuScenes Demo](assets/aethersafe_demo.gif?v=2)
+![AetherSafe-3D nuScenes Demo](assets/nuscenes_demo.gif)
 
 ## Empirical Performance & Validation Benchmarks
 
