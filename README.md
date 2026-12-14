@@ -11,32 +11,11 @@
 - **CUDA Occupancy Risk Engine:** GPU-accelerated 3D spatial risk assessment (`cuda_occupancy_risk.cu`) for high-throughput collision avoidance.
 - **Clean C ABI Layer:** Cross-language C interface (`aethersafe.h`, `c_api.cpp`) ready for robotics and autonomous driving stacks.
 
-## Repository Structure
-```text
-├── apps/
-│   ├── aethersafe_benchmark.cpp   # Deterministic latency & throughput benchmark
-│   └── generate_telemetry.cpp     # Telemetry scenario generator
-├── assets/
-│   ├── aethersafe_demo.gif        # Live BEV kernel & risk simulation preview
-│   └── telemetry_trace.csv        # Sample ego-motion & obstacle trace
-├── include/aethersafe/
-│   ├── aethersafe.h               # Public C ABI header
-│   ├── kernel.hpp                 # SafetyWorldKernel C++17 class definition
-│   └── math_se3.hpp               # SE(3) Lie group & matrix operations
-├── src/
-│   ├── c_api.cpp                  # C ABI wrapper implementation
-│   ├── cuda_occupancy_risk.cu     # CUDA 3D occupancy risk kernel
-│   └── kernel.cpp                 # Core tracking & SOTIF logic
-├── tests/
-│   └── test_safety_kernel.cpp     # Safety & determinism verification suite
-└── CMakeLists.txt                 # CMake build configuration
-```
-
 ## Build & Run
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com
+git clone https://github.com/b-dlmnnn/AetherSafe-3D.git
 cd AetherSafe-3D
 
 # 2. Configure and build
