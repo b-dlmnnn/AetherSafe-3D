@@ -1,24 +1,28 @@
 # AetherSafe-3D
 
-**Zero-Dependency, Zero-Heap C++17 & CUDA 3D Safety World Kernel** for real-time spatial object tracking, SE(3) ego-motion compensation, and ISO 21448 (SOTIF) deterministic collision risk evaluation.
+**Zero-Dependency, Caller-Buffer C++17 & CUDA 3D Spatial Tracking & Risk Evaluation Kernel** for real-time SE(3) ego-motion compensation, Joseph-form covariance filtering, and SOTIF-inspired collision risk estimation.
 
-![AetherSafe-3D nuScenes Demo](assets/nuscenes_demo.gif)
+> **Disclaimer:** Research & engineering prototype. Risk indicators and thresholds are illustrative and inspired by ISO 21448 (SOTIF) concepts; this software is **not** certified for production automotive deployment.
 
-## Empirical Performance & Validation Benchmarks
+![AetherSafe-3D nuScenes Replay](assets/nuscenes_demo.gif)
 
-All metrics below are measured directly from the compiled C++17 safety kernel (`-O3`) with **zero external runtime dependencies** and **zero dynamic heap allocations** during execution:
+*Visual replay on **nuScenes v1.0-mini (`scene-0061`)**: Front camera (`CAM_FRONT`, left) alongside ego-frame BEV filtering driven by nuScenes ground-truth 3D object annotations (center) and per-step kernel evaluation metrics (right).*
 
-| Evaluation Suite | Workload / Dataset | Mean Latency | Throughput | Memory Footprint | Integrity / Fault Isolation |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **Synthetic Stress Benchmark** (`aethersafe_benchmark`) | 10,000 full cycles (SE(3) + Joseph-Cov + SOTIF) | **1.42 µs** | **701,908 Hz** | **23,568 B** (Static) | `0.94` score / `1,400` faults isolated |
-| **Real-World Urban Driving** (`nuScenes v1.0-mini`) | `scene-0061` (38 keyframes, multi-object BEV + `CAM_FRONT`) | **0.05 µs** | **> 18 MHz** (eval) | **23,568 B** (Static) | Nominal SOTIF compliance |
+## Measured Performance & Memory Footprint
 
-## Core Architecture
-- **Zero-Dependency & Zero-Heap Determinism:** Pure C++17 standard library implementation (`kernel.hpp`, `kernel.cpp`) operating entirely within a caller-supplied pre-allocated buffer—eliminating `malloc`/`new` jitter for safety-critical automotive targets.
-- **ISO 21448 (SOTIF) Risk & MRM Triggering:** Continuous 3-second collision probability estimation, sensor fault isolation, and Minimum Risk Maneuver (MRM) threshold monitoring.
-- **SE(3) Lie Group Kinematics:** Exact 3D rigid-body ego-motion compensation (`math_se3.hpp`) with Joseph-form covariance updates for numerical stability.
-- **CUDA Occupancy Risk Engine:** GPU-accelerated 3D spatial risk assessment (`cuda_occupancy_risk.cu`) for parallel volumetric hazard evaluation.
-- **Clean C ABI Layer:** Cross-language C interface (`aethersafe.h`, `c_api.cpp`) for seamless integration into C++, Python, Rust, or ROS 2 autonomy stacks.
+Measured on **Apple Silicon (Clang 17, `-O3`)** using static caller-supplied memory (**23,568 bytes** fixed state buffer, zero external runtime dependencies):
+
+| Benchmark / Workload | Scope Measured | Mean Latency | Throughput | Memory Footprint | Notes |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Full Kernel Cycle** (`aethersafe_benchmark`) | `stepMotion` (SE(3)) + `ingestObservation` (Joseph-Cov) + `evaluate` (10,000 iterations) | **1.42 µs** | **701,908 Hz** | **23,568 B** (Static) | End-to-end single-object cycle |
+| **Risk Evaluation Step** (`nuScenes scene-0061`) | `as_kernel_evaluate()` per keyframe (38 frames, up to 10 tracked objects) | **0.05 µs** | **> 18 MHz** | **23,568 B** (Static) | Evaluation call only (excludes I/O) |
+
+## Technical Architecture
+- **Caller-Supplied Static Memory (Zero-Heap Design):** Core C++17 engine (`kernel.hpp`, `kernel.cpp`) operates inside a caller-provided aligned buffer (`as_kernel_init`) without `new`/`malloc` during steady-state execution.
+- **SE(3) Lie Group Kinematics & Joseph-Form Filter:** Rigid-body ego-motion compensation (`math_se3.hpp`) paired with Joseph-form covariance updates to preserve symmetry and positive semi-definiteness.
+- **SOTIF-Inspired Risk & Anomaly Indicators:** Constant-velocity 3-second collision probability heuristic, innovation-gating fault counters, and configurable illustrative risk thresholds.
+- **CUDA Volumetric Risk Kernel:** Parallel 3D occupancy grid risk evaluation (`cuda_occupancy_risk.cu`) for GPU-accelerated spatial queries.
+- **Zero-Dependency C ABI:** Pure standard-library C/C++ interface (`aethersafe.h`, `c_api.cpp`) for integration into C++, Python, Rust, or ROS 2 pipelines.
 
 ## Build & Run
 
@@ -32,13 +36,14 @@ mkdir -p build && cd build
 cmake ..
 cmake --build . -j
 
-# 3. Run deterministic verification tests
+# 3. Run unit & numerical verification tests
 ctest --output-on-failure
 
-# 4. Run real-time benchmark & telemetry generator
+# 4. Run cycle benchmark & synthetic telemetry generator
 ./aethersafe_benchmark
 ./generate_telemetry
 ```
 
-## License
-Licensed under the terms of the [LICENSE](LICENSE) file.
+## Dataset Attribution & License
+- **nuScenes Visualization:** Replay frames use the [nuScenes v1.0-mini](https://nuscenes.org) dataset by Motional (CC BY-NC-SA 4.0). BEV bounding boxes shown in the replay are sourced from nuScenes ground-truth annotations to validate filter kinematics and latency rather than 3D object detector accuracy.
+- **Code License:** Licensed under the terms of the [LICENSE](LICENSE) file.
