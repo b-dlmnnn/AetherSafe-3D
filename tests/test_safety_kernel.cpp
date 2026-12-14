@@ -57,6 +57,41 @@ int main() {
         assert(objs[0].collision_prob_3s > objs[1].collision_prob_3s);
     }
 
+    
+    // Verify 3 Physics-Only Guardrails: Surface Friction RSS, Occlusion Ghost Risk, and Vision-Physics Coasting
+    {
+        alignas(64) unsigned char buf3[32768];
+        as_kernel_t* k3 = as_kernel_init(buf3, sizeof(buf3));
+        assert(k3 != nullptr);
+
+        as_lane_corridor_t lane{0.0, 0.0, 0.0, 0.0, 1.85, 1};
+        as_kernel_set_lane(k3, &lane);
+
+        // 1. Wet/Icy surface with specular glare -> friction drops, stopping distance increases
+        as_road_surface_t wet_surf{AS_SURFACE_WET, 0.52, 0.25};
+        as_kernel_set_surface(k3, &wet_surf);
+
+        // 2. Stationary truck/bus adjacent to lane at x=15m, y=2.6m -> casts occlusion blind spot
+        as_observation_t truck{AS_SENSOR_LIDAR_3D, {15.0, 2.6, 0.0}, {}, 20.0};
+        assert(as_kernel_ingest(k3, &truck) == 1);
+
+        as_diagnostics_t d3{};
+        as_kernel_evaluate(k3, 18.0, &d3);
+        assert(d3.effective_friction_mu < 0.50);
+        assert(d3.required_stopping_dist_m > 38.0);
+        assert(d3.occlusion_ghost_risk > 0.45);
+        assert(d3.recommended_max_speed_mps < 18.0);
+
+        // 3. Vision-Physics Coasting: object persists cleanly during detector dropout step
+        as_ego_motion_t mot{0.1, {18.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+        as_kernel_step_motion(k3, &mot);
+        as_tracked_object_t objs[4]{};
+        size_t cnt = as_kernel_get_objects(k3, objs, 4);
+        assert(cnt == 1);
+        assert(objs[0].coasting_frames == 1);
+        assert(objs[0].casts_occlusion == 1);
+    }
+
     std::printf("[PASS] AetherSafe-3D determinism, C-ABI, and SOTIF fault isolation tests passed!\n");
     return 0;
 }

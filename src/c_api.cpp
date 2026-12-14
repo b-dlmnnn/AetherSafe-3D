@@ -28,6 +28,10 @@ void as_kernel_set_lane(as_kernel_t* ctx, const as_lane_corridor_t* lane) {
     if (ctx && lane) ctx->impl.setLaneCorridor(*lane);
 }
 
+void as_kernel_set_surface(as_kernel_t* ctx, const as_road_surface_t* surface) {
+    if (ctx && surface) ctx->impl.setRoadSurface(*surface);
+}
+
 void as_kernel_step_motion(as_kernel_t* ctx, const as_ego_motion_t* motion) {
     if (ctx && motion) ctx->impl.stepMotion(*motion);
 }
