@@ -1,6 +1,6 @@
 # AetherSafe-3D
 
-**Zero-Dependency, Caller-Buffer C++17 & CUDA 3D Spatial Tracking & Risk Evaluation Kernel** for real-time SE(3) ego-motion compensation, Joseph-form covariance filtering, and SOTIF-inspired collision risk estimation.
+**Zero-Dependency, Caller-Buffer C++17 & CUDA 3D Spatial Tracking & Risk Evaluation Kernel** for real-time SE(3) ego-motion compensation, Joseph-form covariance filtering, polynomial lane corridor gating, and SOTIF-inspired collision risk estimation.
 
 > **Disclaimer:** Research & engineering prototype. Risk indicators and thresholds are illustrative and inspired by ISO 21448 (SOTIF) concepts; this software is **not** certified for production automotive deployment.
 
@@ -19,8 +19,9 @@ Measured on **Apple Silicon (Clang 17, `-O3`)** using static caller-supplied mem
 
 ## Technical Architecture
 - **Caller-Supplied Static Memory (Zero-Heap Design):** Core C++17 engine (`kernel.hpp`, `kernel.cpp`) operates inside a caller-provided aligned buffer (`as_kernel_init`) without `new`/`malloc` during steady-state execution.
-- **SE(3) Lie Group Kinematics & Joseph-Form Filter:** Rigid-body ego-motion compensation (`math_se3.hpp`) paired with Joseph-form covariance updates to preserve symmetry and positive semi-definiteness.
-- **SOTIF-Inspired Risk & Anomaly Indicators:** Constant-velocity 3-second collision probability heuristic, innovation-gating fault counters, and configurable illustrative risk thresholds.
+- **SE(3) Lie Group Kinematics & Joseph-Form Filter:** Rigid-body ego-motion compensation (`math_se3.hpp`) paired with Joseph-form covariance updates and sensor-modality anisotropic noise models (Camera / LiDAR / Radar).
+- **Polynomial Lane Corridor & RSS Kinematic Envelope:** Cubic lane-center modeling ($y(x) = c_0 + c_1 x + c_2 x^2 + c_3 x^3$) to distinguish in-lane hazards from adjacent-lane traffic, combined with physical stopping-distance evaluation ($d_{\text{stop}} = v t_{\text{react}} + \frac{v^2}{2a_{\max}}$).
+- **SOTIF-Inspired Risk & Anomaly Indicators:** Constant-velocity 3-second collision probability estimation, chi-square innovation gating, and configurable illustrative risk thresholds.
 - **CUDA Volumetric Risk Kernel:** Parallel 3D occupancy grid risk evaluation (`cuda_occupancy_risk.cu`) for GPU-accelerated spatial queries.
 - **Zero-Dependency C ABI:** Pure standard-library C/C++ interface (`aethersafe.h`, `c_api.cpp`) for integration into C++, Python, Rust, or ROS 2 pipelines.
 

@@ -7,7 +7,18 @@ namespace aethersafe {
 
 void SafetyWorldKernel::reset() noexcept {
     for (auto& t : tracks_) t = Track{};
+    lane_ = as_lane_corridor_t{0.0, 0.0, 0.0, 0.0, 1.85, 0};
     next_id_ = 1; total_obs_ = 0; isolated_faults_ = 0;
+}
+
+void SafetyWorldKernel::setLaneCorridor(const as_lane_corridor_t& lane) noexcept {
+    lane_ = lane;
+}
+
+double SafetyWorldKernel::evalLaneCenterY(double x) const noexcept {
+    if (!lane_.valid) return 0.0;
+    const double x2 = x * x;
+    return lane_.c0 + lane_.c1 * x + lane_.c2 * x2 + lane_.c3 * x2 * x;
 }
 
 void SafetyWorldKernel::stepMotion(const as_ego_motion_t& motion) noexcept {
@@ -53,8 +64,21 @@ bool SafetyWorldKernel::ingestObservation(const as_observation_t& obs) noexcept 
 
     Mat<3, 1> z{};
     z(0,0)=obs.pos_xyz[0]; z(1,0)=obs.pos_xyz[1]; z(2,0)=obs.pos_xyz[2];
-    Mat<3, 3> R_meas{};
-    for (std::size_t i = 0; i < 9; ++i) R_meas.m[i] = obs.cov_3x3[i];
+    Mat<3, 3> R_meas = Mat<3, 3>::zero();
+    const bool has_cov = (obs.cov_3x3[0] > 0.0 && obs.cov_3x3[4] > 0.0 && obs.cov_3x3[8] > 0.0);
+    if (has_cov) {
+        for (std::size_t i = 0; i < 9; ++i) R_meas.m[i] = obs.cov_3x3[i];
+    } else {
+        // Sensor-modality default anisotropic noise covariance scaled by SNR
+        const double snr_scale = std::clamp(20.0 / std::max(4.0, obs.snr_db), 0.5, 3.0);
+        if (obs.sensor == AS_SENSOR_CAMERA_3D) {
+            R_meas(0,0) = 0.65 * snr_scale; R_meas(1,1) = 0.12 * snr_scale; R_meas(2,2) = 0.25 * snr_scale;
+        } else if (obs.sensor == AS_SENSOR_RADAR_4D) {
+            R_meas(0,0) = 0.14 * snr_scale; R_meas(1,1) = 0.45 * snr_scale; R_meas(2,2) = 0.50 * snr_scale;
+        } else {
+            R_meas(0,0) = 0.08 * snr_scale; R_meas(1,1) = 0.08 * snr_scale; R_meas(2,2) = 0.10 * snr_scale;
+        }
+    }
 
     Mat<3, 6> H = Mat<3, 6>::zero();
     H(0,0)=1.0; H(1,1)=1.0; H(2,2)=1.0;
@@ -108,15 +132,35 @@ bool SafetyWorldKernel::ingestObservation(const as_observation_t& obs) noexcept 
     return false;
 }
 
-double SafetyWorldKernel::computeCollisionProb3s(const Track& tr, double ego_speed_mps) const noexcept {
+double SafetyWorldKernel::computeCollisionProb3s(const Track& tr, double ego_speed_mps, double stop_dist_m, bool& out_in_lane) const noexcept {
     double max_p = 0.0;
+    out_in_lane = false;
+    const double half_w = lane_.valid ? std::max(0.8, lane_.half_width_m) : 1.85;
+
     for (int step = 1; step <= 15; ++step) {
         const double t = step * 0.2;
         const double rx = tr.x(0,0) + (tr.x(3,0) - ego_speed_mps) * t;
         const double ry = tr.x(1,0) + tr.x(4,0) * t;
+        const double lane_y = evalLaneCenterY(std::max(0.0, rx));
+        const double lat_offset = ry - lane_y;
+
+        if (rx > 0.0 && std::abs(lat_offset) <= half_w) {
+            out_in_lane = true;
+        }
+
         const double vx = std::max(0.6, tr.P(0,0) + tr.P(3,3) * t * t + 4.5);
         const double vy = std::max(0.4, tr.P(1,1) + tr.P(4,4) * t * t + 1.8);
-        const double p = tr.existence_prob * std::exp(-0.5 * ((rx*rx)/vx + (ry*ry)/vy));
+        double p = tr.existence_prob * std::exp(-0.5 * ((rx*rx)/vx + (lat_offset*lat_offset)/vy));
+
+        // RSS stopping-distance envelope boost for in-lane forward targets
+        if (rx > 0.0 && std::abs(lat_offset) <= half_w && rx < stop_dist_m) {
+            const double rss_factor = 1.0 + 0.35 * (1.0 - rx / std::max(1.0, stop_dist_m));
+            p *= rss_factor;
+        } else if (lane_.valid && std::abs(lat_offset) > half_w * 1.35) {
+            // Attenuate false-positive risk for adjacent-lane traffic
+            p *= 0.35;
+        }
+
         if (p > max_p) max_p = p;
     }
     return std::clamp(max_p, 0.0, 1.0);
@@ -125,10 +169,16 @@ double SafetyWorldKernel::computeCollisionProb3s(const Track& tr, double ego_spe
 void SafetyWorldKernel::evaluate(double ego_speed_mps, as_diagnostics_t& diag) noexcept {
     const auto t0 = std::chrono::steady_clock::now();
     diag = as_diagnostics_t{};
+
+    constexpr double T_REACT_SEC = 0.35;
+    constexpr double A_MAX_BRAKE = 7.5;
+    const double v_pos = std::max(0.0, ego_speed_mps);
+    diag.required_stopping_dist_m = (v_pos * T_REACT_SEC) + (v_pos * v_pos) / (2.0 * A_MAX_BRAKE);
+
     for (auto& tr : tracks_) {
         if (!tr.active) continue;
         diag.active_objects++;
-        tr.collision_prob_3s = computeCollisionProb3s(tr, ego_speed_mps);
+        tr.collision_prob_3s = computeCollisionProb3s(tr, ego_speed_mps, diag.required_stopping_dist_m, tr.in_ego_lane);
         if (tr.collision_prob_3s > diag.max_collision_prob) diag.max_collision_prob = tr.collision_prob_3s;
     }
     diag.isolated_faults = isolated_faults_;
@@ -147,17 +197,19 @@ std::size_t SafetyWorldKernel::exportObjects(as_tracked_object_t* out, std::size
     if (!out || max_count == 0) return 0;
     std::size_t n = 0;
     for (const auto& tr : tracks_) {
-        if (!tr.active || n >= max_count) continue;
-        as_tracked_object_t obj{};
-        obj.id = tr.id;
-        for (std::size_t i = 0; i < 6; ++i) obj.state_6d[i] = tr.x(i, 0);
-        obj.pos_std_xyz[0] = std::sqrt(std::max(0.0, tr.P(0,0)));
-        obj.pos_std_xyz[1] = std::sqrt(std::max(0.0, tr.P(1,1)));
-        obj.pos_std_xyz[2] = std::sqrt(std::max(0.0, tr.P(2,2)));
-        obj.existence_prob = tr.existence_prob;
-        obj.collision_prob_3s = tr.collision_prob_3s;
-        obj.fault_strikes = tr.fault_strikes;
-        out[n++] = obj;
+        if (!tr.active) continue;
+        if (n >= max_count) break;
+        as_tracked_object_t o{};
+        o.id = tr.id;
+        for (int i = 0; i < 6; ++i) o.state_6d[i] = tr.x(i, 0);
+        o.pos_std_xyz[0] = std::sqrt(std::max(0.0, tr.P(0, 0)));
+        o.pos_std_xyz[1] = std::sqrt(std::max(0.0, tr.P(1, 1)));
+        o.pos_std_xyz[2] = std::sqrt(std::max(0.0, tr.P(2, 2)));
+        o.existence_prob = tr.existence_prob;
+        o.collision_prob_3s = tr.collision_prob_3s;
+        o.fault_strikes = tr.fault_strikes;
+        o.in_ego_lane = tr.in_ego_lane ? 1 : 0;
+        out[n++] = o;
     }
     return n;
 }
