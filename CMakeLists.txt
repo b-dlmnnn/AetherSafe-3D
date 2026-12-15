@@ -26,3 +26,7 @@ enable_testing()
 add_executable(test_safety_kernel tests/test_safety_kernel.cpp)
 target_link_libraries(test_safety_kernel PRIVATE aethersafe_core)
 add_test(NAME SafetyAndDeterminismTests COMMAND test_safety_kernel)
+
+add_executable(test_penumbra_filter tests/test_penumbra_filter.cpp)
+target_include_directories(test_penumbra_filter PRIVATE include)
+add_test(NAME PenumbraFilterTests COMMAND test_penumbra_filter)
