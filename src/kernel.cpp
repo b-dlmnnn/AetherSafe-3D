@@ -9,6 +9,8 @@ void SafetyWorldKernel::reset() noexcept {
     for (auto& t : tracks_) t = Track{};
     lane_ = as_lane_corridor_t{0.0, 0.0, 0.0, 0.0, 1.85, 0};
     surface_ = as_road_surface_t{AS_SURFACE_DRY, 0.85, 0.0};
+    penumbra_radar_.reset();
+    last_penumbra_prob_ = 0.0;
     next_id_ = 1; total_obs_ = 0; isolated_faults_ = 0;
 }
 
@@ -76,6 +78,12 @@ void SafetyWorldKernel::stepMotion(const as_ego_motion_t& motion) noexcept {
         tr.existence_prob *= decay;
         if (tr.existence_prob < 0.15) tr.active = false;
     }
+}
+
+double SafetyWorldKernel::ingestPenumbraProfile(const double* profile, std::size_t count) noexcept {
+    const auto res = penumbra_radar_.update(profile, count);
+    last_penumbra_prob_ = res.hidden_motion_prob;
+    return last_penumbra_prob_;
 }
 
 bool SafetyWorldKernel::ingestObservation(const as_observation_t& obs) noexcept {
@@ -243,7 +251,9 @@ void SafetyWorldKernel::evaluate(double ego_speed_mps, as_diagnostics_t& diag) n
         if (tr.collision_prob_3s > diag.max_collision_prob) diag.max_collision_prob = tr.collision_prob_3s;
     }
 
-    diag.occlusion_ghost_risk = computeOcclusionGhostRisk(ego_speed_mps, eff_mu, diag.recommended_max_speed_mps);
+    const double geom_ghost = computeOcclusionGhostRisk(ego_speed_mps, eff_mu, diag.recommended_max_speed_mps);
+    diag.occlusion_ghost_risk = std::max(geom_ghost, last_penumbra_prob_);
+    if (last_penumbra_prob_ > 0.45) diag.recommended_max_speed_mps = std::min(diag.recommended_max_speed_mps, 6.0);
 
     diag.isolated_faults = isolated_faults_;
     const double fault_rate = (total_obs_ > 0) ? (static_cast<double>(isolated_faults_) / total_obs_) : 0.0;

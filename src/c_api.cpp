@@ -36,6 +36,10 @@ void as_kernel_step_motion(as_kernel_t* ctx, const as_ego_motion_t* motion) {
     if (ctx && motion) ctx->impl.stepMotion(*motion);
 }
 
+double as_kernel_ingest_penumbra(as_kernel_t* ctx, const double* luminance_profile, size_t count) {
+    return ctx ? ctx->impl.ingestPenumbraProfile(luminance_profile, count) : 0.0;
+}
+
 int as_kernel_ingest(as_kernel_t* ctx, const as_observation_t* obs) {
     return (ctx && obs && ctx->impl.ingestObservation(*obs)) ? 1 : 0;
 }

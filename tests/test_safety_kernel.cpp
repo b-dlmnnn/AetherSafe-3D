@@ -92,6 +92,27 @@ int main() {
         assert(objs[0].casts_occlusion == 1);
     }
 
+    
+    // Verify Penumbra Corner Radar (NLOS shadow shift reduces safe speed limit)
+    {
+        alignas(64) unsigned char buf_pen[32768];
+        as_kernel_t* kp = as_kernel_init(buf_pen, sizeof(buf_pen));
+        assert(kp != nullptr);
+        double base_prof[64];
+        double shadow_prof[64];
+        for (int i = 0; i < 64; ++i) {
+            base_prof[i] = 0.50;
+            shadow_prof[i] = (i < 32) ? 0.465 : 0.50; // Subtle 3.5% penumbra shadow wave on left
+        }
+        as_kernel_ingest_penumbra(kp, base_prof, 64);
+        double p_prob = as_kernel_ingest_penumbra(kp, shadow_prof, 64);
+        assert(p_prob > 0.45);
+        as_diagnostics_t dp{};
+        as_kernel_evaluate(kp, 15.0, &dp);
+        assert(dp.occlusion_ghost_risk > 0.45);
+        assert(dp.recommended_max_speed_mps <= 6.0);
+    }
+
     std::printf("[PASS] AetherSafe-3D determinism, C-ABI, and SOTIF fault isolation tests passed!\n");
     return 0;
 }

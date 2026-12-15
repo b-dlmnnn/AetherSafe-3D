@@ -48,6 +48,7 @@ void as_kernel_set_lane(as_kernel_t* ctx, const as_lane_corridor_t* lane);
 void as_kernel_set_surface(as_kernel_t* ctx, const as_road_surface_t* surface);
 void as_kernel_step_motion(as_kernel_t* ctx, const as_ego_motion_t* motion);
 int  as_kernel_ingest(as_kernel_t* ctx, const as_observation_t* obs);
+double as_kernel_ingest_penumbra(as_kernel_t* ctx, const double* luminance_profile, size_t count);
 void as_kernel_evaluate(as_kernel_t* ctx, double ego_speed_mps, as_diagnostics_t* out_diag);
 size_t as_kernel_get_objects(const as_kernel_t* ctx, as_tracked_object_t* out_array, size_t max_count);
 
