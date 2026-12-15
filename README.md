@@ -30,7 +30,7 @@ Measured on **Apple Silicon (Clang 17, `-O3`)** using static caller-supplied mem
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com
+git clone https://github.com/b-dlmnnn/AetherSafe-3D.git
 cd AetherSafe-3D
 
 # 2. Configure and build (Zero external dependencies required)
