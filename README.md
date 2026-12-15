@@ -4,7 +4,7 @@
 
 > **Disclaimer:** Research & engineering prototype. Risk indicators, friction models, and thresholds are illustrative and inspired by ISO 21448 (SOTIF) and RSS concepts; this software is **not** certified for production automotive deployment.
 
-![AetherSafe-3D nuScenes Replay](assets/nuscenes_demo.gif?v=2)
+![AetherSafe-3D nuScenes Replay](assets/nuscenes_demo.gif?v=2?v=2)
 
 *Visual replay on **nuScenes v1.0-mini (`scene-0061`)**: Front camera (`CAM_FRONT`, left), ego-frame BEV physics guard showing wet-asphalt RSS stopping line (`Wet μ=0.51`, yellow dotted) and roadside truck blind-spot shadow cones (orange dashed, center), alongside real-time lane & occlusion ghost risk curves (`1.97 µs` mean latency, right).*
 
